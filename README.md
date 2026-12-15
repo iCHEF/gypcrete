@@ -58,24 +58,24 @@ export default CustomComponent;
 
 ## Develop
 
-Gypcrete is a multi-package mono-repo built on [Lerna](https://github.com/lerna/lerna). All sub-pacakges are placed inside `packages/` folder. It uses [Yarn Workspaces](https://yarnpkg.com/en/docs/workspaces) to hoist all dependencies to root level.
+Gypcrete is a multi-package mono-repo. All sub-pacakges are placed inside `packages/` folder. It uses [Yarn Workspaces](https://yarnpkg.com/en/docs/workspaces) to hoist all dependencies to root level.
 
-To install dependencies and link packages, simply run `yarn install`.
+To install dependencies and link packages, simply run `yarn install`. It also builds every package through the root `prepublish` script.
 To run the Storybook locally, use the `yarn start` script.
 
 Linters and test runners are configured at repository level.
 They should check all source files across every package in the `packages/` folder.
 
-Gypcrete does not publish develop builds to the `dist` branch anymore. It now publishes to NPM instead:
+Gypcrete does not publish develop builds to the `dist` branch anymore. It now publishes to NPM through the [Release workflow](https://github.com/iCHEF/gypcrete/blob/develop/.github/workflows/release.yml) instead:
 
-- When pushed to `develop` branch --> publish a canary build
-- When pushed to `master` branch --> publish a relase build
+- When a pull request is opened or updated, or `develop` is pushed --> publish an `alpha` build, such as `7.4.0-alpha.120.0`
+- When a `release/x.y.z` pull request is merged into `master` --> publish a release build
 
 ## Release
 
 1. 從 develop 開出新的 release branch，release branch 的格式必須符合 `release/x.y.z`，例如 `release/1.2.3`。`x.y.z` 的部分為欲發佈的版號，必須符合 semantic versioning。
 2. 以這支新的 release branch 開出新的 PR，base branch 設為 `master`。
-3. 當 PR 被 merge 時，會觸發 github action 的 [Release workflow](https://github.com/iCHEF/fe-modules/blob/master/.github/workflows/release.yml)，此 workflow 會在 master branch 做下列動作：
+3. 當 PR 被 merge 時，會觸發 github action 的 [Release workflow](https://github.com/iCHEF/gypcrete/blob/master/.github/workflows/release.yml)，此 workflow 會在 master branch 做下列動作：
    - 更新 package.json 的 version 並 commit
    - 執行 `yarn changelog` 更新 CHANGELOG.md
    - 打 git tag 並將 tag push 上 github
