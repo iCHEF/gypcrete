@@ -2,13 +2,20 @@ name: Release
 on:
   pull_request:
     types:
+      - opened
+      - synchronize
+      - reopened
       - closed
+  push:
     branches:
-      - master
+      - develop
 
 jobs:
   release:
-    if: github.event.pull_request.merged && startsWith(github.head_ref, 'release/')
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed' &&
+      github.event.pull_request.merged && github.event.pull_request.base.ref == 'master' &&
+      startsWith(github.head_ref, 'release/')
     runs-on: ubuntu-latest
     steps:
       - name: Set release version
@@ -29,15 +36,23 @@ jobs:
         with:
           engine: yarn
           args: --frozen-lockfile
+      # Every release bumps all four workspaces to the release version and points the
+      # dependencies between them at it with a ^ range, as lerna did. --no-workspaces-update keeps
+      # npm from writing a package-lock.json next to yarn.lock.
       - name: Update package version
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
           npm version "$RELEASE_VERSION" --no-git-tag-version
           yarn changelog
+          npm version "$RELEASE_VERSION" --workspaces --no-git-tag-version --no-workspaces-update
+          npm pkg set "dependencies.@ichef/gypcrete=^$RELEASE_VERSION" \
+            -w packages/form -w packages/imageeditor -w packages/storybook
+          npm pkg set "dependencies.@ichef/gypcrete-form=^$RELEASE_VERSION" \
+            "dependencies.@ichef/gypcrete-imageeditor=^$RELEASE_VERSION" -w packages/storybook
           git add .
           git commit -m "build: bump version to $RELEASE_VERSION"
-          yarn lerna version "$RELEASE_VERSION" --amend --yes
+          git tag -a "v$RELEASE_VERSION" -m "v$RELEASE_VERSION"
           git push --tags origin master
       - name: Get latest commit hash
         run: echo "LATEST_COMMIT=$(git rev-parse HEAD)" > $GITHUB_ENV
@@ -52,10 +67,16 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           env: production
           ref: ${{ env.LATEST_COMMIT }}
+      # npm publish does not run the packages' prepublish scripts, so the build runs first,
+      # after the version bump as before. lerna also copied the root LICENSE into each package
+      # while publishing; npm publish does not, so the copy is done here.
       - name: Publish packages
         env:
           NODE_AUTH_TOKEN: ${{ secrets.FE_NPM_WRITE_TOKEN }}
-        run: yarn lerna publish from-git --yes
+        run: |
+          yarn prepublish
+          for d in core form imageeditor; do cp LICENSE "packages/$d/"; done
+          npm publish -w packages/core -w packages/form -w packages/imageeditor
       - name: update deployment status
         uses: bobheadxi/deployments@v1
         if: always()
@@ -80,3 +101,68 @@ jobs:
           release-info: ${{ steps.create_github_release.outputs.html_url }}
           slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
           slack-notify-channel-id: ${{ secrets.SLACK_FE_CHANNEL_ID }}
+
+  # Every pull request update and every push to develop publishes all three packages with the
+  # same prerelease version, such as 7.4.0-alpha.120.0, under the alpha dist-tag. form and
+  # imageeditor depend on that exact core version, as lerna's --exact canary did.
+  alpha:
+    if: github.event_name == 'push' || github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.x'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install packages with cache
+        uses: iCHEF/npm-install-with-cache-action@v4
+        with:
+          engine: yarn
+          args: --frozen-lockfile
+
+      - name: start deployment
+        uses: bobheadxi/deployments@v1
+        id: deployment
+        with:
+          step: start
+          token: ${{ secrets.GITHUB_TOKEN }}
+          env: canary
+          ref: ${{ github.head_ref || github.sha }}
+
+      - name: "NPM Identity"
+        env:
+          NPM_TOKEN: ${{ secrets.FE_NPM_WRITE_TOKEN }}
+        run: |
+          echo "//registry.npmjs.org/:_authToken=$NPM_TOKEN" > .npmrc
+          echo "#always-auth=true" >> .npmrc
+
+      # npm publish does not run the packages' prepublish scripts, so the build runs after the
+      # version bump; the root LICENSE is copied into each package as lerna did. The root
+      # version, such as 7.3.0, gives the prerelease version.
+      - name: Publish alpha build
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.FE_NPM_WRITE_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          npm version preminor --preid "alpha.${RUN_NUMBER}" --no-git-tag-version
+          VERSION=$(node -p "require('./package.json').version")
+          echo "CANARY_VERSION=$VERSION" >> "$GITHUB_ENV"
+          npm version "$VERSION" --workspaces --no-git-tag-version --no-workspaces-update
+          npm pkg set "dependencies.@ichef/gypcrete=$VERSION" -w packages/form -w packages/imageeditor
+          yarn prepublish
+          for d in core form imageeditor; do cp LICENSE "packages/$d/"; done
+          npm publish -w packages/core -w packages/form -w packages/imageeditor --tag alpha
+
+      - name: update deployment status
+        uses: bobheadxi/deployments@v1
+        if: always()
+        with:
+          step: finish
+          token: ${{ secrets.GITHUB_TOKEN }}
+          env: canary
+          status: ${{ job.status }}
+          deployment_id: ${{ steps.deployment.outputs.deployment_id }}
+          env_url: ${{ format('https://www.npmjs.com/package/@ichef/gypcrete/v/{0}', env.CANARY_VERSION) }}
