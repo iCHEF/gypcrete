@@ -1,3 +1,14 @@
+# [7.4.0](https://github.com/iCHEF/gypcrete/compare/v7.3.0...v7.4.0) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ci:** npm-install-with-cache-action@v4 需明確指定 engine: yarn ([b9f2b4e](https://github.com/iCHEF/gypcrete/commit/b9f2b4ed8b8cc8b0490c000f73fb2794454c18de))
+* **ci:** 在 lint/test 前加 yarn prepublish 確保 lib/ 存在 ([f823066](https://github.com/iCHEF/gypcrete/commit/f823066fc70800723aa8d7d9ed8b4dfdd25ca76e))
+* **storybook:** 為 Node v26 build 加上 --openssl-legacy-provider ([2bbee65](https://github.com/iCHEF/gypcrete/commit/2bbee650e1e08317fb0561c25c230aac0dae3227)), closes [storybookjs/storybook#19692](https://github.com/storybookjs/storybook/issues/19692)
+
+
+
 # [7.3.0](https://github.com/iCHEF/gypcrete/compare/v7.2.0...v7.3.0) (2025-08-01)
 
 
