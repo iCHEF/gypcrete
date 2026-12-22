@@ -109,14 +109,14 @@ jobs:
         with:
           version: ${{ env.PACKAGE_VERSION }}
           publish: true
+      # The Slack notice goes through the same Slack workflow webhook as fe-modules' backport.
       - name: Backport
-        uses: iCHEF/release-backport-action@v1
+        uses: iCHEF/release-backport-action@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           release-name: ${{ env.RELEASE_VERSION }}
           release-info: ${{ steps.create_github_release.outputs.html_url }}
-          slack-bot-token: ${{ secrets.SLACK_BOT_TOKEN }}
-          slack-notify-channel-id: ${{ secrets.SLACK_FE_CHANNEL_ID }}
+          slack-webhook: ${{ secrets.FE_PR_NOTIFY_SLACK_WEBHOOK }}
 
   # Every pull request update and every push to develop publishes all three packages with the
   # same prerelease version, such as 7.4.0-alpha.120.0, under the alpha dist-tag. form and
